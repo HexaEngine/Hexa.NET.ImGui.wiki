@@ -75,3 +75,47 @@ Linux (and others) signatures:
 ```
 
 for more information on this, visit those issues: [#9](https://github.com/HexaEngine/Hexa.NET.ImGui/issues/9) [#9-line](https://github.com/HexaEngine/Hexa.NET.ImGui/issues/9#issuecomment-2295379816)
+
+------
+
+# Why does backend initialization crash with `0xC0000005` or an `ExecutionEngineException`?
+
+Each Hexa.NET.ImGui backend must be explicitly assigned the ImGui context it should use.
+
+Backends do not automatically inherit the context currently set through `ImGui`. Calling `SetCurrentContext` for every platform and renderer backend is therefore mandatory and must happen before backend initialization or any other backend function is called.
+
+```cs
+ImGuiImplGLFW.SetCurrentContext(guiContext);
+
+if (!ImGuiImplGLFW.InitForOpenGL(Unsafe.BitCast<GLFWwindowPtr, Hexa.NET.ImGui.Backends.GLFW.GLFWwindowPtr>(window), true))
+{
+    Console.WriteLine("Failed to initialize the GLFW backend.");
+    GLFW.Terminate();
+    return;
+}
+
+ImGuiImplOpenGL3.SetCurrentContext(guiContext);
+
+if (!ImGuiImplOpenGL3.Init(glslVersion))
+{
+    Console.WriteLine("Failed to initialize the OpenGL 3 backend.");
+    return;
+}
+```
+
+This applies independently to every backend in use, including platform backends such as GLFW, SDL, or Win32 and renderer backends such as OpenGL 3, DirectX 11, DirectX 12, or Vulkan.
+
+If the context is not set, the backend may dereference an invalid or null context pointer. This typically results in a native access violation with exception code `0xC0000005`, which may surface in .NET as an `ExecutionEngineException`.
+
+Creating and setting the main ImGui context is not sufficient:
+
+```cs
+ImGui.SetCurrentContext(guiContext);
+```
+
+The same context must also be assigned explicitly to every backend:
+
+```cs
+ImGuiImplGLFW.SetCurrentContext(guiContext);
+ImGuiImplOpenGL3.SetCurrentContext(guiContext);
+```
